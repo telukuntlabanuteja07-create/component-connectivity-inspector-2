@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Component Connectivity Inspector</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Verdana,Geneva,sans-serif;background:#edf1f4;color:#1c2b3a}
+  header{padding:20px 28px 4px}
+  h1{margin:0;font-size:24px}
+  .sub{margin:6px 0 0;color:#4a5b6b;font-size:14px}
+  main{display:flex;flex-wrap:wrap;gap:20px;padding:16px 28px 28px}
+  #stage{flex:1 1 560px;min-width:0}
+  #board{background:#fff;border:2px solid #1c2b3a;border-radius:6px}
+  svg{display:block;width:100%;height:auto}
+  #status{min-height:44px;margin-top:10px;padding:10px 12px;background:#fff;border:1.5px solid #1c2b3a;border-radius:4px;font-size:14px}
+  #status.bad{background:#fde8e4;border-color:#c1121f;color:#7a0c14}
+  aside{flex:0 1 340px;display:flex;flex-direction:column;gap:14px}
+  .card{background:#fff;border:2px solid #1c2b3a;border-radius:6px;padding:14px}
+  .card h2{margin:0 0 10px;font-size:15px}
+  .line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+  label{font-size:13px}
+  input[type=number]{width:70px}
+  input[type=number],input[type=text]{padding:6px 8px;font:inherit;font-size:13px;border:1.5px solid #1c2b3a;border-radius:4px}
+  input.short{width:64px}
+  input.wide{width:100%}
+  button{font:inherit;font-size:13px;padding:7px 12px;border:1.5px solid #1c2b3a;border-radius:4px;background:#fff;color:#1c2b3a;cursor:pointer}
+  button.main{background:#1c2b3a;color:#fff}
+  button:hover{background:#ffc857;color:#1c2b3a}
+  button:focus-visible,input:focus-visible{outline:3px solid #3066be;outline-offset:1px}
+  body.busy button{opacity:.5;pointer-events:none}
+  pre{margin:0;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:190px;overflow:auto}
+  .row{display:flex;align-items:flex-start;gap:10px;width:100%;margin:0 0 7px;text-align:left}
+  .row.on{background:#1c2b3a;color:#fff}
+  .dot{flex:none;width:14px;height:14px;margin-top:2px;border-radius:50%;border:2px solid #1c2b3a}
+  .facts{font-size:13px;line-height:1.6;margin:8px 0 0}
+  .muted{color:#4a5b6b;font-size:12px;line-height:1.5;margin:8px 0 0}
+  #trees{margin-top:14px}
+  .vs{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+  .pane{flex:1 1 300px;min-width:0}
+  .pane h3{margin:0 0 6px;font-size:20px;color:#3066be;text-align:center}
+  .pane svg{background:#f7f9fb;border:1.5px solid #1c2b3a;border-radius:4px}
+  .out{font-size:13px;font-weight:700;margin:8px 0 0;text-align:center}
+  .badge{align-self:center;flex:none;width:44px;height:44px;border-radius:50%;background:#3066be;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Component Connectivity Inspector</h1>
+  <p class="sub">Build a directed or undirected graph, then find which vertices are connected to each other.</p>
+</header>
+
+<main>
+  <section id="stage">
+    <div id="board"><svg id="g" viewBox="0 0 900 600" role="img" aria-label="Graph drawing"></svg></div>
+    <div id="status" role="status">Loading...</div>
+    <div id="trees" class="card" hidden>
+      <h2>How BFS and DFS visit the vertices</h2>
+      <div class="vs">
+        <div class="pane"><h3>BFS</h3><svg id="tb" role="img" aria-label="BFS tree"></svg><p id="ob" class="out"></p></div>
+        <div class="badge">VS</div>
+        <div class="pane"><h3>DFS</h3><svg id="td" role="img" aria-label="DFS tree"></svg><p id="od" class="out"></p></div>
+      </div>
+      <p class="muted" id="treeNote"></p>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Graph</h2>
+      <div class="line">
+        <label><input type="radio" name="gt" id="mD" checked> Directed (A, B, C...)</label>
+        <label><input type="radio" name="gt" id="mU"> Undirected (0, 1, 2...)</label>
+      </div>
+      <div class="line">
+        <label for="nv">Vertices (1 to 26)</label>
+        <input id="nv" type="number" min="1" max="26" value="6">
+        <button class="main" id="bSet">Set vertices</button>
+      </div>
+      <div class="line"><button id="bSample">Load sample graph</button><button id="bClear">Clear all edges</button></div>
+      <p class="muted" id="modeHelp"></p>
+    </div>
+
+    <div class="card">
+      <h2>Edges</h2>
+      <div class="line">
+        <label for="eu" id="lE1">From</label><input id="eu" class="short" type="text" maxlength="3" value="A">
+        <label for="ev" id="lE2">to</label><input id="ev" class="short" type="text" maxlength="3" value="B">
+      </div>
+      <div class="line"><button class="main" id="bAdd">Add edge</button><button id="bRemove">Remove edge</button></div>
+      <div class="line"><label for="qa">Add many at once</label><input id="qa" class="wide" type="text" placeholder="A-B, B-C, C-E"></div>
+      <div class="line"><button id="bQuick">Add these edges</button><button id="bRandom">Add random edges</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Find components</h2>
+      <div class="line"><button class="main" id="bDFS">Find with DFS</button><button class="main" id="bBFS">Find with BFS</button></div>
+      <div class="line"><label><input type="checkbox" id="anim" checked> Show each step</label></div>
+      <div id="result"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="pathTitle">Are two vertices connected?</h2>
+      <div class="line">
+        <label for="ps">From</label><input id="ps" class="short" type="text" maxlength="3" value="A">
+        <label for="pt">to</label><input id="pt" class="short" type="text" maxlength="3" value="F">
+      </div>
+      <div class="line"><button class="main" id="bPath">Check path</button></div>
+    </div>
+
+    <div class="card">
+      <h2 id="adjTitle">Adjacency list</h2>
+      <pre id="adjl">No graph yet.</pre>
+    </div>
+  </aside>
+</main>
+
+<script>
+/* ---------- Data: adjacency list. adj[v] = list of neighbours of v.
+   Undirected graph: each edge is stored in both lists.
+   Directed graph: edge u -> v is stored only in adj[u]. ---------- */
+const PAL = ['#e4572e','#17a398','#3066be','#f2a541','#8d5a97','#6a994e','#c1121f','#118ab2','#9c6644','#ef476f'];
+const NEUTRAL = '#b8c4cf', INK = '#1c2b3a', GREY = '#7d8c9a';
+const W = 900, H = 600, NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+
+let mode = 'directed';
+let n = 0, adj = [];
+let comp = null;        // comp[v] = component id after a search finishes
+let colors = null;      // used while the step-by-step animation runs
+let pathKeys = null;    // edges of the last path found
+let active = -1;        // component currently highlighted
+let busy = false;
+
+const isDir = () => mode === 'directed';
+const lab = v => isDir() ? String.fromCharCode(65 + v) : String(v);
+const key = (a, b) => isDir() ? a + '>' + b : Math.min(a, b) + '-' + Math.max(a, b);
+const validV = v => Number.isInteger(v) && v >= 0 && v < n;
+const rangeText = () => isDir() ? 'A to ' + lab(n - 1) : '0 to ' + (n - 1);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function say(msg, bad) { const s = $('status'); s.textContent = msg; s.className = bad ? 'bad' : ''; }
+
+/* Accepts a letter (A, b) or a number (0, 1) and returns the vertex index. */
+function parseV(s) {
+  s = String(s).trim();
+  if (/^\d+$/.test(s)) return parseInt(s, 10);
+  if (/^[A-Za-z]$/.test(s)) return s.toUpperCase().charCodeAt(0) - 65;
+  return NaN;
+}
+
+/* ---------- Graph operations ---------- */
+function createGraph(k) { n = k; adj = Array.from({ length: k }, () => []); resetView(); }
+
+function resetView() {
+  comp = null; colors = null; pathKeys = null; active = -1;
+  $('result').innerHTML = '';
+  $('trees').hidden = true;
+  $('nv').value = n || $('nv').value;
+  render();
+}
+
+function hasEdge(u, v) { return adj[u].includes(v); }
+
+function addEdgeRaw(u, v) {
+  if (!validV(u) || !validV(v) || u === v || hasEdge(u, v)) return false;
+  adj[u].push(v);
+  if (!isDir()) adj[v].push(u);
+  return true;
+}
+
+function removeEdgeRaw(u, v) {
+  if (!validV(u) || !validV(v) || !hasEdge(u, v)) return false;
+  adj[u] = adj[u].filter(x => x !== v);
+  if (!isDir()) adj[v] = adj[v].filter(x => x !== u);
+  return true;
+}
+
+function edgeList() {
+  const e = [];
+  for (let u = 0; u < n; u++)
+    for (const v of adj[u]) if (isDir() || u < v) e.push([u, v]);
+  return e;
+}
+
+/* Same graph with every edge usable in both directions. */
+function undirectedView() {
+  const A = Array.from({ length: n }, () => []);
+  for (let u = 0; u < n; u++)
+    for (const v of adj[u]) {
+      if (!A[u].includes(v)) A[u].push(v);
+      if (!A[v].includes(u)) A[v].push(u);
+    }
+  return A;
+}
+
+function setVertices(k) {
+  if (!Number.isInteger(k) || k < 1 || k > 26) return say('Enter a number of vertices from 1 to 26.', true);
+  const old = n;
+  if (!n) { createGraph(k); return say('Empty graph with vertices ' + rangeText() + '. Add some edges.'); }
+  const next = Array.from({ length: k }, (_, u) => (u < n ? adj[u].filter(v => v < k) : []));
+  n = k; adj = next;
+  resetView();
+  say(k === old ? 'The graph already has ' + k + ' vertices.'
+    : 'Now ' + k + ' vertices (' + rangeText() + '). Your existing edges were kept' + (k < old ? ', except those touching removed vertices.' : '.'));
+}
+
+/* ---------- Algorithms ---------- */
+/* DFS forest over adjacency list A. comp = tree id, par = parent in the tree. */
+function dfsForest(A) {
+  const c = Array(n).fill(-1), par = Array(n).fill(-1), order = [];
+  let count = 0;
+  function visit(v) {
+    c[v] = count; order.push([v, count]);
+    for (const w of A[v]) if (c[w] === -1) { par[w] = v; visit(w); }
+  }
+  for (let i = 0; i < n; i++) if (c[i] === -1) { visit(i); count++; }
+  return { comp: c, par, order, count };
+}
+
+function bfsForest(A) {
+  const c = Array(n).fill(-1), par = Array(n).fill(-1), order = [];
+  let count = 0;
+  for (let s = 0; s < n; s++) {
+    if (c[s] !== -1) continue;
+    const q = [s]; let head = 0;
+    c[s] = count; order.push([s, count]);
+    while (head < q.length) {
+      const v = q[head++];
+      for (const w of A[v]) if (c[w] === -1) { c[w] = count; par[w] = v; order.push([w, count]); q.push(w); }
+    }
+    count++;
+  }
+  return { comp: c, par, order, count };
+}
+
+/* Strongly connected components: Kosaraju's algorithm (two DFS passes). */
+function scc() {
+  const seen = Array(n).fill(false), finish = [];
+  function first(v) { seen[v] = true; for (const w of adj[v]) if (!seen[w]) first(w); finish.push(v); }
+  for (let i = 0; i < n; i++) if (!seen[i]) first(i);
+
+  const rev = Array.from({ length: n }, () => []);
+  for (let u = 0; u < n; u++) for (const v of adj[u]) rev[v].push(u);
+
+  const c = Array(n).fill(-1), order = [];
+  let count = 0;
+  function second(v) { c[v] = count; order.push([v, count]); for (const w of rev[v]) if (c[w] === -1) second(w); }
+  for (let i = n - 1; i >= 0; i--) {
+    const v = finish[i];
+    if (c[v] === -1) { second(v); count++; }
+  }
+  return { comp: c, par: Array(n).fill(-1), order, count };
+}
+
+function shortestPath(s, t) {
+  const parent = Array(n).fill(-2);
+  const q = [s]; let head = 0;
+  parent[s] = -1;
+  while (head < q.length) {
+    const v = q[head++];
+    for (const w of adj[v]) if (parent[w] === -2) { parent[w] = v; q.push(w); }
+  }
+  if (parent[t] === -2) return null;
+  const path = [];
+  for (let v = t; v !== -1; v = parent[v]) path.push(v);
+  return path.reverse();
+}
+
+/* ---------- Drawing helpers ---------- */
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+/* Returns a function that gives an arrowhead marker in the requested colour. */
+function makeMarkers(svg) {
+  const defs = el('defs', {});
+  svg.appendChild(defs);
+  const made = new Set();
+  return color => {
+    const id = 'mk-' + svg.id + '-' + color.replace('#', '');
+    if (!made.has(id)) {
+      made.add(id);
+      const m = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 12, markerHeight: 12, markerUnits: 'userSpaceOnUse', orient: 'auto' });
+      m.appendChild(el('path', { d: 'M0,0 L10,5 L0,10 z', fill: color }));
+      defs.appendChild(m);
+    }
+    return 'url(#' + id + ')';
+  };
+}
+
+/* Draws an edge between vertices u and v (positions in P), stopping at the circle borders. */
+function drawEdge(svg, getMk, P, u, v, o) {
+  const dx = P[v][0] - P[u][0], dy = P[v][1] - P[u][1], L = Math.hypot(dx, dy) || 1;
+  const ux = dx / L, uy = dy / L, R = 19;
+  const a = [P[u][0] + ux * (R + 1), P[u][1] + uy * (R + 1)];
+  const b = [P[v][0] - ux * (o.arrow ? R + 3 : R), P[v][1] - uy * (o.arrow ? R + 3 : R)];
+  const attrs = { stroke: o.color, 'stroke-width': o.width, 'stroke-linecap': 'round', fill: 'none', opacity: o.opacity === undefined ? 1 : o.opacity };
+  if (o.dash) attrs['stroke-dasharray'] = o.dash;
+  if (o.arrow) attrs['marker-end'] = getMk(o.color);
+  let e;
+  if (o.curve) {
+    const mx = (a[0] + b[0]) / 2 - uy * o.curve, my = (a[1] + b[1]) / 2 + ux * o.curve;
+    attrs.d = 'M' + a[0] + ',' + a[1] + ' Q' + mx + ',' + my + ' ' + b[0] + ',' + b[1];
+    e = el('path', attrs);
+  } else {
+    attrs.x1 = a[0]; attrs.y1 = a[1]; attrs.x2 = b[0]; attrs.y2 = b[1];
+    e = el('line', attrs);
+  }
+  svg.appendChild(e);
+}
+
+function positions() {
+  const pos = [];
+  if (!comp) {
+    const rx = W / 2 - 70, ry = H / 2 - 60;
+    for (let v = 0; v < n; v++) {
+      const a = 2 * Math.PI * v / n - Math.PI / 2;
+      pos[v] = n === 1 ? [W / 2, H / 2] : [W / 2 + rx * Math.cos(a), H / 2 + ry * Math.sin(a)];
+    }
+    return pos;
+  }
+  const K = Math.max(...comp) + 1;
+  const groups = Array.from({ length: K }, () => []);
+  comp.forEach((c, v) => groups[c].push(v));
+  const cols = Math.ceil(Math.sqrt(K)), rows = Math.ceil(K / cols);
+  const cw = W / cols, ch = H / rows;
+  groups.forEach((g, i) => {
+    const cx = (i % cols + 0.5) * cw, cy = (Math.floor(i / cols) + 0.5) * ch;
+    const r = g.length === 1 ? 0 : Math.max(26, Math.min(cw, ch) / 2 - 40);
+    g.forEach((v, j) => {
+      const a = 2 * Math.PI * j / g.length - Math.PI / 2;
+      pos[v] = [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    });
+  });
+  return pos;
+}
+
+function nodeColor(v) {
+  if (comp) return PAL[comp[v] % PAL.length];
+  if (colors && colors[v] !== null) return PAL[colors[v] % PAL.length];
+  return NEUTRAL;
+}
+
+function render() {
+  const svg = $('g');
+  svg.innerHTML = '';
+  if (!n) { $('adjl').textContent = 'No graph yet.'; return; }
+  const pos = positions();
+  const getMk = makeMarkers(svg);
+
+  for (const [u, v] of edgeList()) {
+    const same = comp && comp[u] === comp[v];
+    const color = same ? PAL[comp[u] % PAL.length] : GREY;
+    const dim = (active >= 0 && comp && !(comp[u] === active && comp[v] === active)) ? 0.1 : 1;
+    const curve = isDir() && hasEdge(v, u) ? 30 : 0;
+    if (pathKeys && pathKeys.has(key(u, v)))
+      drawEdge(svg, getMk, pos, u, v, { color: '#ffc857', width: 11, curve, arrow: false });
+    drawEdge(svg, getMk, pos, u, v, { color, width: 3, opacity: dim, curve, arrow: isDir() });
+  }
+
+  for (let v = 0; v < n; v++) {
+    const dim = active >= 0 && comp && comp[v] !== active ? 0.15 : 1;
+    const g = el('g', { style: 'cursor:pointer', opacity: dim });
+    g.appendChild(el('circle', { cx: pos[v][0], cy: pos[v][1], r: 19, fill: nodeColor(v), stroke: INK, 'stroke-width': 2.5 }));
+    const t = el('text', { x: pos[v][0], y: pos[v][1] + 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: nodeColor(v) === NEUTRAL ? INK : '#fff' });
+    t.textContent = lab(v);
+    g.appendChild(t);
+    g.addEventListener('click', () => { if (comp) pick(comp[v]); });
+    svg.appendChild(g);
+  }
+
+  $('adjl').textContent = adj.map((list, v) => lab(v) + ' → ' + (list.length ? list.map(lab).join(', ') : '(none)')).join('\n');
+}
+
+/* ---------- Finding components (with optional animation) ---------- */
+async function runFind(kind) {
+  if (busy) return;
+  if (!n) return say('Create a graph first.', true);
+
+  let r, label, verb;
+  if (!isDir()) {
+    r = kind === 'dfs' ? dfsForest(adj) : bfsForest(adj);
+    label = kind === 'dfs' ? 'DFS' : 'BFS'; verb = label;
+  } else if (kind === 'dfs') {
+    r = scc(); label = 'Strongly connected components (Kosaraju, uses DFS)'; verb = 'Kosaraju';
+  } else {
+    r = bfsForest(undirectedView()); label = 'Weakly connected components (BFS, arrow directions ignored)'; verb = 'BFS';
+  }
+
+  busy = true; document.body.classList.add('busy');
+  comp = null; pathKeys = null; active = -1; $('result').innerHTML = '';
+
+  if ($('anim').checked) {
+    colors = Array(n).fill(null);
+    render();
+    for (const [v, c] of r.order) {
+      colors[v] = c; render();
+      say(verb + ' puts vertex ' + lab(v) + ' in component ' + (c + 1) + '.');
+      await sleep(450);
+    }
+    colors = null;
+  }
+
+  comp = r.comp;
+  busy = false; document.body.classList.remove('busy');
+  render(); showResult(r, label); drawTrees();
+
+  if (!isDir())
+    say(label + ' finished: ' + r.count + (r.count === 1 ? ' component, the graph is connected.' : ' components, the graph is disconnected.'));
+  else if (kind === 'dfs')
+    say(r.count === 1 ? 'The graph is strongly connected: every vertex can reach every other vertex.'
+      : r.count + ' strongly connected components found.');
+  else
+    say(r.count === 1 ? 'The graph is weakly connected: it is one piece if you ignore the arrow directions.'
+      : r.count + ' weakly connected parts found.');
+}
+
+function showResult(r, label) {
+  const groups = Array.from({ length: r.count }, () => []);
+  r.comp.forEach((c, v) => groups[c].push(v));
+  let largest = 0, lid = 0, single = 0;
+  groups.forEach((g, i) => { if (g.length > largest) { largest = g.length; lid = i; } if (g.length === 1) single++; });
+
+  const box = $('result');
+  box.innerHTML = '';
+  groups.forEach((g, i) => {
+    const b = document.createElement('button');
+    b.className = 'row';
+    b.innerHTML = "<span class='dot' style='background:" + PAL[i % PAL.length] + "'></span><span>Component " + (i + 1) + ': {' + g.map(lab).join(', ') + '}</span>';
+    b.addEventListener('click', () => pick(i));
+    box.appendChild(b);
+  });
+  const p = document.createElement('p');
+  p.className = 'facts';
+  p.innerHTML = 'Method: ' + label + '<br>Total components: ' + r.count + '<br>Largest: Component ' + (lid + 1) + ' (size ' + largest + ')<br>Single-vertex components: ' + single;
+  box.appendChild(p);
+  const h = document.createElement('p');
+  h.className = 'muted';
+  h.textContent = (isDir() && label.startsWith('Strongly')
+    ? 'In a strongly connected component, every vertex can reach every other vertex by following the arrows. '
+    : '') + 'Click a component or a vertex to highlight it. Click again to clear.';
+  box.appendChild(h);
+}
+
+function pick(c) {
+  active = active === c ? -1 : c;
+  render();
+  document.querySelectorAll('#result .row').forEach((b, i) => b.classList.toggle('on', i === active));
+}
+
+/* ---------- BFS vs DFS tree view ---------- */
+function drawTrees() {
+  drawTree('tb', 'ob', bfsForest(adj), true);
+  drawTree('td', 'od', dfsForest(adj), false);
+  $('treeNote').textContent = (isDir()
+    ? 'The search follows the arrow directions. It starts at A, then restarts at the next vertex it has not reached. '
+    : '')
+    + 'Solid arrows are the edges the search used. Dashed lines are edges it did not need. The small number on each vertex is its visit order.';
+  $('trees').hidden = false;
+}
+
+function drawTree(svgId, outId, r, withLayers) {
+  const svg = $(svgId);
+  svg.innerHTML = '';
+  const kids = Array.from({ length: n }, () => []), roots = [];
+  r.order.forEach(([v]) => { if (r.par[v] === -1) roots.push(v); else kids[r.par[v]].push(v); });
+
+  const x = [], d = [];
+  let slot = 0;
+  function place(v, depth) {
+    d[v] = depth;
+    if (!kids[v].length) x[v] = slot++;
+    else {
+      kids[v].forEach(k => place(k, depth + 1));
+      x[v] = (x[kids[v][0]] + x[kids[v][kids[v].length - 1]]) / 2;
+    }
+  }
+  roots.forEach(rt => { place(rt, 0); slot += 0.5; });
+
+  const maxD = Math.max(...d), ox = withLayers ? 78 : 40, GX = 64, GY = 86;
+  const WW = ox + slot * GX + 20, HH = maxD * GY + 110;
+  svg.setAttribute('viewBox', '0 0 ' + WW + ' ' + HH);
+  const P = [];
+  for (let v = 0; v < n; v++) P[v] = [ox + x[v] * GX + 20, 60 + d[v] * GY];
+  const getMk = makeMarkers(svg);
+
+  if (withLayers)
+    for (let k = 0; k <= maxD; k++) {
+      const t = el('text', { x: 8, y: 60 + k * GY + 5, 'font-size': 13, fill: '#4a5b6b' });
+      t.textContent = 'Layer ' + k;
+      svg.appendChild(t);
+    }
+
+  for (const [u, v] of edgeList()) {
+    if (isDir()) {
+      if (r.par[v] === u) continue;
+      drawEdge(svg, getMk, P, u, v, { color: GREY, width: 2, dash: '6 5', arrow: true, curve: hasEdge(v, u) ? 22 : 0 });
+    } else {
+      if (r.par[v] === u || r.par[u] === v) continue;
+      drawEdge(svg, getMk, P, u, v, { color: GREY, width: 2, dash: '6 5', arrow: false });
+    }
+  }
+  for (let v = 0; v < n; v++)
+    if (r.par[v] !== -1)
+      drawEdge(svg, getMk, P, r.par[v], v, { color: INK, width: 2.5, arrow: true });
+
+  const idx = [];
+  r.order.forEach(([v], i) => idx[v] = i + 1);
+  for (let v = 0; v < n; v++) {
+    svg.appendChild(el('circle', { cx: P[v][0], cy: P[v][1], r: 19, fill: PAL[r.comp[v] % PAL.length], stroke: INK, 'stroke-width': 2.5 }));
+    const t = el('text', { x: P[v][0], y: P[v][1] + 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#fff' });
+    t.textContent = lab(v);
+    svg.appendChild(t);
+    svg.appendChild(el('circle', { cx: P[v][0] + 16, cy: P[v][1] - 16, r: 9, fill: '#fff', stroke: INK, 'stroke-width': 1.5 }));
+    const b = el('text', { x: P[v][0] + 16, y: P[v][1] - 12.5, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: INK });
+    b.textContent = idx[v];
+    svg.appendChild(b);
+    if (r.par[v] === -1) {
+      const s = el('text', { x: P[v][0], y: P[v][1] - 30, 'text-anchor': 'middle', 'font-size': 11, fill: '#4a5b6b' });
+      s.textContent = 'Source';
+      svg.appendChild(s);
+    }
+  }
+  $(outId).textContent = 'Output: ' + r.order.map(o => lab(o[0])).join(', ');
+}
+
+/* ---------- Path check ---------- */
+function checkPath() {
+  if (busy) return;
+  if (!n) return say('Create a graph first.', true);
+  const s = parseV($('ps').value), t = parseV($('pt').value);
+  if (!validV(s) || !validV(t)) return say('Use vertices ' + rangeText() + '.', true);
+  const path = shortestPath(s, t);
+  if (!path) {
+    pathKeys = null; render();
+    return say(isDir()
+      ? lab(s) + ' cannot reach ' + lab(t) + ' by following the arrows.'
+      : lab(s) + ' and ' + lab(t) + ' are NOT connected. They are in different components.');
+  }
+  pathKeys = new Set();
+  for (let i = 0; i + 1 < path.length; i++) pathKeys.add(key(path[i], path[i + 1]));
+  render();
+  say((isDir() ? lab(s) + ' can reach ' + lab(t) : lab(s) + ' and ' + lab(t) + ' are connected')
+    + '. Shortest path (' + (path.length - 1) + ' edges): ' + path.map(lab).join(' → '));
+}
+
+/* ---------- Mode and sample graphs ---------- */
+function applyModeUI() {
+  const d = isDir();
+  $('mD').checked = d; $('mU').checked = !d;
+  $('bDFS').textContent = d ? 'Strongly connected (DFS)' : 'Find with DFS';
+  $('bBFS').textContent = d ? 'Weakly connected (BFS)' : 'Find with BFS';
+  $('lE1').textContent = d ? 'From' : 'Vertex';
+  $('lE2').textContent = d ? 'to' : 'and';
+  $('qa').placeholder = d ? 'A-B, B-C, C-E' : '0-1, 1-2, 3-4';
+  $('eu').value = d ? 'A' : '0'; $('ev').value = d ? 'B' : '1';
+  $('ps').value = d ? 'A' : '0'; $('pt').value = d ? 'F' : '1';
+  $('pathTitle').textContent = d ? 'Can one vertex reach another?' : 'Are two vertices connected?';
+  $('adjTitle').textContent = d ? 'Adjacency list (arrows out of each vertex)' : 'Adjacency list';
+  $('modeHelp').textContent = d
+    ? 'An edge A-B is an arrow from A to B. You can type letters or numbers (A is 0, B is 1).'
+    : 'An edge 0-1 joins the two vertices both ways. You can type numbers or letters (A is 0, B is 1).';
+}
+
+function setMode(m) {
+  if (m === mode) return;
+  if (m === 'undirected')
+    for (let u = 0; u < n; u++) for (const v of adj[u]) if (!adj[v].includes(u)) adj[v].push(u);
+  mode = m;
+  applyModeUI();
+  resetView();
+  say(m === 'directed' ? 'Directed mode: edges are arrows.' : 'Undirected mode: every edge works both ways.');
+}
+
+function loadSample() {
+  if (isDir()) {
+    createGraph(6);
+    [[0,1],[1,2],[2,4],[4,3],[3,1],[4,5]].forEach(([u, v]) => addEdgeRaw(u, v));
+    resetView();
+    say('Sample loaded: A→B→C→E→D→B and E→F. B, C, E, D form a loop, so they can all reach each other.');
+  } else {
+    createGraph(10);
+    [[0,1],[1,2],[2,0],[3,4],[5,6],[6,7],[7,8],[5,8]].forEach(([u, v]) => addEdgeRaw(u, v));
+    resetView();
+    say('Sample loaded: 10 vertices, 8 edges. Vertex 9 has no edges.');
+  }
+}
+
+/* ---------- Buttons ---------- */
+$('mD').addEventListener('change', () => setMode('directed'));
+$('mU').addEventListener('change', () => setMode('undirected'));
+$('bSet').addEventListener('click', () => setVertices(parseInt($('nv').value, 10)));
+$('bSample').addEventListener('click', loadSample);
+$('bClear').addEventListener('click', () => {
+  if (!n) return say('Create a graph first.', true);
+  createGraph(n); say('All edges removed. The ' + n + ' vertices are still there.');
+});
+
+$('bAdd').addEventListener('click', () => {
+  if (!n) return say('Create a graph first.', true);
+  const u = parseV($('eu').value), v = parseV($('ev').value);
+  if (!validV(u) || !validV(v)) return say('Use vertices ' + rangeText() + '.', true);
+  if (u === v) return say('A vertex cannot connect to itself.', true);
+  if (hasEdge(u, v)) return say('That edge already exists.', true);
+  addEdgeRaw(u, v);
+  resetView();
+  say('Edge ' + lab(u) + (isDir() ? ' → ' : ' - ') + lab(v) + ' added.');
+});
+
+$('bRemove').addEventListener('click', () => {
+  if (!n) return say('Create a graph first.', true);
+  const u = parseV($('eu').value), v = parseV($('ev').value);
+  if (!removeEdgeRaw(u, v)) return say('That edge does not exist.', true);
+  resetView();
+  say('Edge ' + lab(u) + (isDir() ? ' → ' : ' - ') + lab(v) + ' removed.');
+});
+
+$('bQuick').addEventListener('click', () => {
+  if (!n) return say('Create a graph first.', true);
+  let added = 0, skipped = 0;
+  for (const part of $('qa').value.split(',')) {
+    const m = part.match(/^\s*([A-Za-z]|\d+)\s*(?:->|→|-)\s*([A-Za-z]|\d+)\s*$/);
+    if (m && addEdgeRaw(parseV(m[1]), parseV(m[2]))) added++; else if (part.trim()) skipped++;
+  }
+  resetView();
+  say(added + ' edge(s) added' + (skipped ? ', ' + skipped + ' skipped (bad format, unknown vertex, or already there).' : '.'), added === 0);
+});
+
+$('bRandom').addEventListener('click', () => {
+  if (!n) return say('Create a graph first.', true);
+  const want = Math.max(1, Math.round(n * (isDir() ? 0.9 : 0.6)));
+  let added = 0;
+  for (let tries = 0; tries < 300 && added < want; tries++)
+    if (addEdgeRaw(Math.floor(Math.random() * n), Math.floor(Math.random() * n))) added++;
+  resetView();
+  say(added + ' random edge(s) added.', added === 0);
+});
+
+$('bDFS').addEventListener('click', () => runFind('dfs'));
+$('bBFS').addEventListener('click', () => runFind('bfs'));
+$('bPath').addEventListener('click', checkPath);
+
+applyModeUI();
+$('bSample').click();   // start with the directed A to F sample, so arrows show straight away
+</script>
+</body>
+</html>
